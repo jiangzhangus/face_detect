@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#111922">
+  <title>YuNet — Face detection</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #eff4f4;
+      --muted: #98a7ae;
+      --canvas: #111922;
+      --panel: #18232d;
+      --line: #33414b;
+      --mint: #87e4cb;
+      --red: #ff4c4c;
+      --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-family: "Avenir Next", Avenir, "Segoe UI", sans-serif;
+      background: var(--canvas);
+      color: var(--ink);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--canvas); }
+    button, input { font: inherit; }
+    .topbar {
+      height: 70px; border-bottom: 1px solid #293640; display: flex;
+      align-items: center; justify-content: space-between; padding: 0 clamp(20px, 5vw, 72px);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 650; letter-spacing: .01em; }
+    .brand-mark { width: 28px; height: 28px; color: var(--mint); }
+    .system-state { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 12px; }
+    .state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--mint); box-shadow: 0 0 12px #87e4cb66; }
+    main { max-width: 1220px; margin: 0 auto; padding: 58px clamp(20px, 5vw, 72px) 72px; }
+    .intro { margin-bottom: 36px; }
+    h1 { margin: 0; font-size: clamp(35px, 5vw, 56px); line-height: 1.04; letter-spacing: -.045em; font-weight: 570; }
+    .intro p { color: var(--muted); font-size: 15px; margin: 15px 0 0; line-height: 1.6; }
+    .workspace { display: grid; grid-template-columns: minmax(250px, 330px) minmax(0, 1fr); gap: 18px; align-items: stretch; }
+    .controls, .preview-panel { border: 1px solid var(--line); background: var(--panel); }
+    .controls { padding: 23px; display: flex; flex-direction: column; min-height: 440px; }
+    .section-title { margin: 0 0 6px; font-weight: 600; font-size: 16px; }
+    .helper { color: var(--muted); font-size: 13px; line-height: 1.55; margin: 0; }
+    .dropzone {
+      margin-top: 22px; min-height: 190px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; text-align: center; padding: 20px;
+      border: 1px dashed #52616b; background: #121c25; cursor: pointer; transition: border-color .18s, background .18s;
+    }
+    .dropzone:hover, .dropzone.dragging { border-color: var(--mint); background: #172a2c; }
+    .drop-icon { color: var(--mint); margin-bottom: 12px; }
+    .drop-main { font-size: 14px; font-weight: 560; }
+    .drop-sub { color: var(--muted); margin-top: 7px; font-size: 12px; }
+    .dropzone:focus-visible, button:focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
+    .file-input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+    .selected-file { display: none; margin-top: 13px; color: #c6d2d5; font-size: 12px; overflow-wrap: anywhere; }
+    .actions { margin-top: auto; padding-top: 24px; }
+    .detect-button { width: 100%; border: 0; padding: 14px 18px; background: var(--mint); color: #10211f; font-weight: 700; cursor: pointer; transition: filter .18s; }
+    .detect-button:hover:not(:disabled) { filter: brightness(1.08); }
+    .detect-button:disabled { cursor: not-allowed; opacity: .45; }
+    .notice { min-height: 20px; margin: 12px 0 0; font-size: 12px; color: var(--muted); line-height: 1.5; }
+    .notice.error { color: #ff9292; }
+    .preview-panel { min-height: 440px; display: flex; flex-direction: column; }
+    .preview-head { height: 52px; flex: 0 0 52px; display: flex; align-items: center; justify-content: space-between; padding: 0 18px; border-bottom: 1px solid var(--line); }
+    .preview-label { font-size: 13px; font-weight: 580; }
+    .result-count { color: var(--muted); font: 11px var(--mono); }
+    .preview-area { flex: 1; min-height: 385px; display: grid; place-items: center; padding: 22px; background-color: #121b23; background-image: linear-gradient(45deg,#1b2630 25%,transparent 25%),linear-gradient(-45deg,#1b2630 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#1b2630 75%),linear-gradient(-45deg,transparent 75%,#1b2630 75%); background-size: 24px 24px; background-position: 0 0,0 12px,12px -12px,-12px 0; }
+    .empty-state { max-width: 250px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.6; }
+    .empty-glyph { display: block; margin: 0 auto 15px; width: 44px; height: 44px; color: #657781; }
+    canvas { display: none; max-width: 100%; max-height: min(62vh, 650px); width: auto; height: auto; object-fit: contain; }
+    .footer { margin-top: 18px; display: flex; justify-content: space-between; color: #71818a; font: 11px var(--mono); }
+    a { color: var(--mint); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    @media (max-width: 760px) {
+      main { padding-top: 40px; }
+      .workspace { grid-template-columns: 1fr; }
+      .controls { min-height: unset; }
+      .actions { padding-top: 20px; }
+      .preview-panel { min-height: 350px; }
+      .preview-area { min-height: 295px; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M5 12V5h7M20 5h7v7M27 20v7h-7M12 27H5v-7" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="14" r="4" stroke="currentColor" stroke-width="1.7"/><path d="M9.5 24c1.1-3.1 3.3-4.7 6.5-4.7s5.4 1.6 6.5 4.7" stroke="currentColor" stroke-width="1.7"/></svg>
+      <span>YuNet <span style="color:#80919a;font-weight:450">/ vision lab</span></span>
+    </div>
+    <div class="system-state"><span class="state-dot" aria-hidden="true"></span><span>Detection service ready</span></div>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="page-title">
+      <h1 id="page-title">Find the faces<br>in your frame.</h1>
+      <p>Upload a photo to detect faces with YuNet. Results are drawn directly over the original image.</p>
+    </section>
+
+    <section class="workspace" aria-label="Face detection workspace">
+      <div class="controls">
+        <div>
+          <h2 class="section-title">Choose an image</h2>
+          <p class="helper">Use a clear photo with one or more visible faces. Images stay on this service for processing.</p>
+          <label class="dropzone" id="dropzone" for="image-file" tabindex="0">
+            <svg class="drop-icon" width="31" height="31" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 21V7m0 0-5 5m5-5 5 5M7 19v6a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="drop-main">Drop an image here</span>
+            <span class="drop-sub">or browse files · JPG, PNG, WebP · max 10 MB</span>
+          </label>
+          <input class="file-input" id="image-file" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/bmp,image/*">
+          <div class="selected-file" id="selected-file"></div>
+        </div>
+        <div class="actions">
+          <button class="detect-button" id="detect-button" type="button" disabled>Detect faces</button>
+          <p class="notice" id="notice" role="status" aria-live="polite">Choose an image to begin.</p>
+        </div>
+      </div>
+
+      <div class="preview-panel">
+        <div class="preview-head"><span class="preview-label">Image preview</span><span class="result-count" id="result-count">NO IMAGE</span></div>
+        <div class="preview-area" id="preview-area">
+          <div class="empty-state" id="empty-state">
+            <svg class="empty-glyph" viewBox="0 0 48 48" fill="none" aria-hidden="true"><rect x="7" y="7" width="34" height="34" rx="4" stroke="currentColor" stroke-width="1.5"/><circle cx="24" cy="20" r="6" stroke="currentColor" stroke-width="1.5"/><path d="M14 36c1.7-5.3 5-8 10-8s8.3 2.7 10 8" stroke="currentColor" stroke-width="1.5"/></svg>
+            Your selected image and face detections will appear here.
+          </div>
+          <canvas id="preview" aria-label="Image preview with detected faces outlined in red"></canvas>
+        </div>
+      </div>
+    </section>
+    <div class="footer"><span>YuNet · OpenCV face detection</span><a href="/docs">API documentation</a></div>
+  </main>
+  <script>
+    const fileInput = document.getElementById('image-file');
+    const dropzone = document.getElementById('dropzone');
+    const fileLabel = document.getElementById('selected-file');
+    const detectButton = document.getElementById('detect-button');
+    const notice = document.getElementById('notice');
+    const resultCount = document.getElementById('result-count');
+    const canvas = document.getElementById('preview');
+    const context = canvas.getContext('2d');
+    const emptyState = document.getElementById('empty-state');
+    let selectedFile = null;
+    let previewImage = null;
+
+    function setNotice(message, isError = false) {
+      notice.textContent = message;
+      notice.classList.toggle('error', isError);
+    }
+
+    function selectFile(file) {
+      if (!file) return;
+      if (!file.type.startsWith('image/')) {
+        setNotice('That file is not an image. Choose a JPG, PNG, or WebP file.', true);
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        setNotice('The image exceeds the 10 MB upload limit.', true);
+        return;
+      }
+      selectedFile = file;
+      detectButton.disabled = false;
+      fileLabel.textContent = file.name;
+      fileLabel.style.display = 'block';
+      resultCount.textContent = 'READY';
+      setNotice('Ready to detect faces.');
+      const image = new Image();
+      image.onload = () => {
+        previewImage = image;
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        context.drawImage(image, 0, 0);
+        canvas.style.display = 'block';
+        emptyState.style.display = 'none';
+      };
+      image.onerror = () => setNotice('The image could not be previewed. Try a different file.', true);
+      image.src = URL.createObjectURL(file);
+    }
+
+    fileInput.addEventListener('change', () => selectFile(fileInput.files[0]));
+    dropzone.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); fileInput.click(); }
+    });
+    for (const eventName of ['dragenter', 'dragover']) {
+      dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.add('dragging'); });
+    }
+    for (const eventName of ['dragleave', 'drop']) {
+      dropzone.addEventListener(eventName, (event) => { event.preventDefault(); dropzone.classList.remove('dragging'); });
+    }
+    dropzone.addEventListener('drop', (event) => selectFile(event.dataTransfer.files[0]));
+
+    detectButton.addEventListener('click', async () => {
+      if (!selectedFile || !previewImage) return;
+      detectButton.disabled = true;
+      detectButton.textContent = 'Detecting…';
+      resultCount.textContent = 'PROCESSING';
+      setNotice('Sending image to YuNet…');
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(previewImage, 0, 0);
+      try {
+        const form = new FormData();
+        form.append('file', selectedFile);
+        const response = await fetch('/detect', { method: 'POST', body: form });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = typeof result.detail === 'string' ? result.detail : `Request failed (${response.status}).`;
+          throw new Error(detail);
+        }
+        const scaleX = canvas.width / result.image.width;
+        const scaleY = canvas.height / result.image.height;
+        context.strokeStyle = '#ff3038';
+        context.lineWidth = Math.max(2, Math.min(canvas.width, canvas.height) * 0.004);
+        context.lineJoin = 'miter';
+        for (const face of result.faces) {
+          const { x, y, width, height } = face.box;
+          context.strokeRect(x * scaleX, y * scaleY, width * scaleX, height * scaleY);
+        }
+        resultCount.textContent = `${result.count} ${result.count === 1 ? 'FACE' : 'FACES'}`;
+        setNotice(result.count ? `${result.count} ${result.count === 1 ? 'face' : 'faces'} detected. Red boxes mark each face.` : 'No faces found. Try a closer or more front-facing photo.');
+      } catch (error) {
+        resultCount.textContent = 'ERROR';
+        setNotice(error.message || 'Detection failed. Check that the API server is running.', true);
+      } finally {
+        detectButton.disabled = false;
+        detectButton.textContent = 'Detect faces';
+      }
+    });
+  </script>
+</body>
+</html>
